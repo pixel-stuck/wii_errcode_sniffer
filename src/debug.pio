@@ -1,0 +1,42 @@
+.program debug_log
+
+start:
+  mov y, pins
+.wrap_target
+loop:
+  mov x, pins
+  jmp x!=y transmit
+  jmp loop
+transmit:
+  mov y, x [5]
+  in pins, 8
+
+% c-sdk {
+#include "hardware/gpio.h"
+
+static inline void pio_debug_log_init(PIO pio, uint sm, uint offset, uint pin_debug_base) {
+    pio_sm_config c = debug_log_program_get_default_config(offset);
+
+    // Initialize debug pins for this PIO instance
+    for(int i = 0; i < 8; i++) {
+        pio_gpio_init(pio, i+pin_debug_base);
+    }
+
+    // Set debug port pins as input
+    pio_sm_set_consecutive_pindirs(pio, sm, pin_debug_base, 8, false);
+
+    // Set starting pin for use with IN instruction
+    sm_config_set_in_pins(&c, pin_debug_base);
+
+    // shift left, autopush, threshold of 8
+    sm_config_set_in_shift(&c, false, true, 8);
+
+    // Join the TX FIFO to the RX FIFO. This gives us a larger buffer.
+    // Widens the time window for restarting DMA.
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+
+    // Start the state machine
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}
